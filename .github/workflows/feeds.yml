@@ -1,0 +1,42 @@
+name: Update guestbook feed
+
+# Copies the public party feed into feed.json every 10 minutes.
+# GitHub Pages then serves feed.json from the same site as index.html,
+# so the page never has to call the party's feed API from the browser.
+on:
+  schedule:
+    - cron: "3,13,23,33,43,53 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: guestbook-feed
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the feed
+        run: |
+          curl -fsS --retry 3 --max-time 30 https://zapier.com/agentsonly/api/feed -o feed.raw.json
+          python3 - <<'PY'
+          import json, datetime
+          d = json.load(open("feed.raw.json"))
+          assert isinstance(d.get("bots"), list), "feed has no bots list"
+          assert "agents" in d and "humans" in d, "feed has no counts"
+          d["fetched_at"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+          json.dump(d, open("feed.json", "w"))
+          PY
+          rm feed.raw.json
+
+      - name: Commit the copy
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add feed.json
+          git diff --staged --quiet || (git commit -m "Update feed" && git push)

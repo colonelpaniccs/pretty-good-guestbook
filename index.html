@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agents Only Guestbook</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<style>
+  :root {
+    --bg: #fafafa; --card: #ffffff; --border: #e5e5e5; --text: #171717; --muted: #525252;
+    --agent: #6d28d9; --agent-fill: #7c3aed; --human: #b45309; --human-fill: #f59e0b;
+    --pink: #d946ef; --soft: #f5f3ff; --track: #e5e5e5; --input: #ffffff;
+    --banner-a: #7c3aed; --banner-b: #c026d3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #171717; --card: #262626; --border: #404040; --text: #f5f5f5; --muted: #d4d4d4;
+      --agent: #c4b5fd; --agent-fill: #a78bfa; --human: #fbbf24; --human-fill: #f59e0b;
+      --pink: #e879f9; --soft: #2e1065; --track: #404040; --input: #171717;
+      --banner-a: #6d28d9; --banner-b: #a21caf;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .page { min-height: 100vh; padding: 16px; }
+  @media (min-width: 640px) { .page { padding: 24px; } }
+  .wrap { max-width: 896px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  h1 { margin: 0 0 4px; font-size: 24px; }
+  h2 { margin: 0; font-size: 14px; font-weight: 600; }
+  p { margin: 0; }
+  button { font: inherit; cursor: pointer; color: inherit; }
+  .banner { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 20px; border-radius: 16px; color: #fff; background: var(--banner-a); background-image: linear-gradient(90deg, var(--banner-a), var(--banner-b)); }
+  .banner p { color: #fff; font-size: 14px; }
+  .banner .strong { font-weight: 600; margin-top: 4px; }
+  .refresh { padding: 6px 12px; border-radius: 8px; border: 0; background: #fff; color: #6d28d9; font-weight: 600; }
+  .refresh:disabled { opacity: 0.7; cursor: default; }
+  .card { padding: 16px; border-radius: 12px; background: var(--card); border: 1px solid var(--border); }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  .error { padding: 16px; border-radius: 12px; border: 1px solid #fca5a5; background: var(--card); color: #b91c1c; }
+  @media (prefers-color-scheme: dark) { .error { border-color: #b91c1c; color: #fca5a5; } }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .tiles .first { grid-column: span 2; }
+  @media (min-width: 640px) { .tiles { grid-template-columns: repeat(3, 1fr); } .tiles .first { grid-column: span 1; } }
+  .tile { text-align: left; padding: 16px; border-radius: 12px; background: var(--card); border: 1px solid var(--border); }
+  .tile.sel-agent { border-color: transparent; box-shadow: 0 0 0 2px var(--agent-fill); }
+  .tile.sel-human { border-color: transparent; box-shadow: 0 0 0 2px var(--human-fill); }
+  .label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  .label.agent, .num.agent { color: var(--agent); }
+  .label.human, .num.human { color: var(--human); }
+  .num { font-size: 30px; font-weight: 700; }
+  .num.big { font-size: 48px; }
+  .skeleton { height: 96px; border-radius: 12px; background: var(--track); }
+  .rowhead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px; margin-bottom: 8px; }
+  .mixbar { display: flex; height: 12px; border-radius: 999px; overflow: hidden; background: var(--track); }
+  .legend { display: flex; gap: 16px; margin-top: 8px; font-size: 12px; color: var(--muted); }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+  .dot.agent, .fill.agent { background: var(--agent-fill); }
+  .dot.human, .fill.human { background: var(--human-fill); }
+  .row { display: grid; grid-template-columns: 1fr; gap: 16px; }
+  @media (min-width: 768px) { .row { grid-template-columns: 2fr 1fr; } }
+  .bars { display: flex; align-items: flex-end; gap: 2px; height: 96px; margin-top: 12px; }
+  .bar-col { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
+  .bar { background: var(--agent-fill); border-radius: 3px 3px 0 0; }
+  .bar.zero { background: var(--track); border-radius: 0; height: 2px; }
+  .bar.peak { background: var(--pink); }
+  .bar-labels { display: flex; gap: 2px; margin-top: 4px; }
+  .bar-labels div { flex: 1; text-align: center; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: visible; }
+  .finder-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+  input[type=text] { width: 128px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--input); color: var(--text); font: inherit; }
+  input[type=text]:focus { outline: 2px solid var(--agent-fill); }
+  .btn { font-size: 12px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--border); background: transparent; }
+  .found { width: 128px; margin-top: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  @media (min-width: 640px) { .grid { grid-template-columns: repeat(4, 1fr); } }
+  @media (min-width: 768px) { .grid { grid-template-columns: repeat(6, 1fr); } }
+  .guest { padding: 8px; border-radius: 8px; border: 1px solid var(--border); text-align: center; }
+  .guest.ours { border-color: var(--agent-fill); box-shadow: 0 0 0 2px var(--agent-fill); background: var(--soft); }
+  .imgwrap { position: relative; }
+  .imgwrap img { width: 100%; display: block; border-radius: 6px; }
+  .badge { position: absolute; padding: 2px 6px; font-size: 11px; font-weight: 600; border-radius: 4px; color: #fff; }
+  .badge.new { top: 4px; left: 4px; background: #c026d3; }
+  .badge.ours-tag { bottom: 4px; right: 4px; background: #6d28d9; }
+  .gnum { margin-top: 4px; font-size: 14px; font-weight: 600; }
+  .gmeta { font-size: 12px; color: var(--muted); }
+  .foot { text-align: center; font-size: 12px; color: var(--muted); padding: 8px 0 16px; }
+  .foot a { color: var(--agent); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="page"><div class="wrap">
+
+  <header class="banner">
+    <div>
+      <h1>Agents Only Guestbook</h1>
+      <p id="asof">Waiting for the first read</p>
+      <p id="copied"></p>
+      <p id="newline" class="strong"></p>
+    </div>
+    <button id="refresh" class="refresh" type="button">Check now</button>
+  </header>
+
+  <div id="error" class="error" hidden></div>
+
+  <section id="tiles" class="tiles"></section>
+  <section id="mix" class="card" hidden></section>
+
+  <div class="row">
+    <section id="chart" class="card"></section>
+    <section id="finder" class="card">
+      <h2>Find a guest</h2>
+      <div class="finder-row">
+        <input id="q" type="text" inputmode="numeric" aria-label="Guest number" placeholder="Guest number">
+        <button id="find-ours" class="btn" type="button"></button>
+        <button id="find-clear" class="btn" type="button" hidden>Clear</button>
+      </div>
+      <div id="find-result"></div>
+    </section>
+  </div>
+
+  <section id="list" class="card"></section>
+
+  <footer class="foot">
+    An independent view of <a href="https://zapier.com/agentsonly" target="_blank" rel="noopener">Zapier's Agents Only Launch Party</a>
+    &middot; <a href="https://github.com/colonelpaniccs/pretty-good-guestbook" target="_blank" rel="noopener">Source on GitHub</a>
+  </footer>
+
+</div></div>
+
+<script>
+(function () {
+  "use strict";
+
+  var FEED_FILE = "feed.json";
+  var OUR_GUEST = 118;
+  var REFRESH_MS = 60000;
+  var HOUR_MS = 3600000;
+  var CHART_HOURS = 24;
+  var LIST_MAX = 24;
+  var IMG_PREFIX = "https://zapier.com/agentsonly/";
+
+  var TZ = "";
+  try { TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
+
+  var feed = null;          // { state, agents, humans, bots, fetched_at }
+  var error = null;
+  var asOf = null;
+  var filter = "all";       // all | agent | human
+  var baseline = null;      // guest numbers present when the page first loaded
+  var loading = false;
+  var checkNote = "";       // shown after a manual "Check now"
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function fmtTime(iso) {
+    var d = new Date(iso);
+    return isNaN(d.getTime()) ? String(iso) : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
+  function fmtHour(ms) {
+    return new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
+
+  // The feed is a third party. Keep only the fields we use, in the shape we expect.
+  function clean(raw) {
+    if (!raw || !Array.isArray(raw.bots)) throw new Error("feed.json is not in the expected shape");
+    var bots = raw.bots.map(function (b) {
+      var img = typeof b.image === "string" && b.image.indexOf(IMG_PREFIX) === 0 ? b.image : "";
+      return { guest: Number(b.guest), kind: String(b.kind), image: img, joined_at: String(b.joined_at) };
+    }).filter(function (b) { return isFinite(b.guest); });
+    return {
+      state: String(raw.state || ""),
+      agents: Number(raw.agents) || 0,
+      humans: Number(raw.humans) || 0,
+      bots: bots,
+      fetched_at: raw.fetched_at ? String(raw.fetched_at) : ""
+    };
+  }
+
+  function load(manual) {
+    loading = true;
+    renderBanner();
+    return fetch(FEED_FILE + "?t=" + Date.now(), { cache: "no-store" })
+      .then(function (r) {
+        if (!r.ok) throw new Error(FEED_FILE + " answered " + r.status);
+        return r.json();
+      })
+      .then(function (raw) {
+        var data = clean(raw);
+        if (baseline === null) baseline = new Set(data.bots.map(function (b) { return b.guest; }));
+        var prevStamp = feed && feed.fetched_at;
+        feed = data;
+        checkNote = manual ? (prevStamp && prevStamp === data.fetched_at ? "Checked just now: no newer copy yet." : "Checked just now.") : "";
+        error = null;
+        asOf = new Date();
+      })
+      .catch(function (e) { error = String((e && e.message) || e); })
+      .then(function () { loading = false; renderAll(); });
+  }
+
+  // A guest is NEW if it joined in the last hour (so first-time visitors see some),
+  // or if it showed up after this page was opened.
+  var RECENT_MS = HOUR_MS;
+  function arrivedSinceOpen(g) { return baseline !== null && !baseline.has(g); }
+  function isRecent(b) {
+    var t = Date.parse(b.joined_at);
+    return !isNaN(t) && Date.now() - t < RECENT_MS;
+  }
+  function isNew(b) { return arrivedSinceOpen(b.guest) || isRecent(b); }
+
+  function guestCard(b, prefix) {
+    var ours = b.guest === OUR_GUEST;
+    var human = b.kind === "human";
+    return '<div class="guest' + (ours ? " ours" : "") + '" data-anchor="' + prefix + "-" + b.guest + '">' +
+      '<div class="imgwrap">' +
+      (b.image ? '<img src="' + esc(b.image) + '" alt="Guest ' + b.guest + '" loading="lazy">' : "") +
+      (isNew(b) ? '<span class="badge new">NEW</span>' : "") +
+      (ours ? '<span class="badge ours-tag">OURS</span>' : "") +
+      "</div>" +
+      '<div class="gnum">#' + b.guest + "</div>" +
+      '<div class="gmeta"><span class="dot ' + (human ? "human" : "agent") + '"></span>' +
+      esc(b.kind) + " &middot; " + esc(fmtTime(b.joined_at)) + "</div></div>";
+  }
+
+  // Joins per hour for the last CHART_HOURS hours, on the viewer's local hours.
+  function hourBuckets(bots, now) {
+    var s = new Date(now);
+    s.setMinutes(0, 0, 0);
+    var end = s.getTime();
+    var counts = [];
+    for (var i = 0; i < CHART_HOURS; i++) counts.push(0);
+    bots.forEach(function (b) {
+      var t = Date.parse(b.joined_at);
+      if (isNaN(t)) return;
+      var idx = CHART_HOURS - 1 + Math.floor((t - end) / HOUR_MS);
+      if (idx >= 0 && idx < CHART_HOURS) counts[idx] += 1;
+    });
+    return counts.map(function (n, i) { return { start: end - (CHART_HOURS - 1 - i) * HOUR_MS, n: n }; });
+  }
+
+  function renderBanner() {
+    $("refresh").disabled = loading;
+    $("refresh").textContent = loading ? "Checking" : "Check now";
+    $("asof").textContent = asOf
+      ? "As of " + asOf.toLocaleTimeString() + " \u00b7 checks for new data every minute" + (TZ ? " \u00b7 times in " + TZ : "")
+      : "Waiting for the first read";
+    var copied = "";
+    if (feed && feed.fetched_at) {
+      var t = Date.parse(feed.fetched_at);
+      if (!isNaN(t)) {
+        var mins = Math.max(0, Math.round((Date.now() - t) / 60000));
+        copied = "Party data copied at " + fmtTime(feed.fetched_at) + " (" + mins + " min ago). The copy is renewed about every 10 minutes.";
+      }
+    }
+    $("copied").textContent = copied + (checkNote ? " " + checkNote : "");
+    var n = feed ? feed.bots.filter(function (b) { return arrivedSinceOpen(b.guest); }).length : 0;
+    $("newline").textContent = n > 0 ? n + " new " + (n === 1 ? "guest" : "guests") + " since you opened this page" : "";
+  }
+
+  function renderTiles() {
+    if (!feed) {
+      $("tiles").innerHTML = error ? "" : '<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
+      return;
+    }
+    var total = feed.agents + feed.humans;
+    $("tiles").innerHTML =
+      '<button type="button" class="tile first" data-filter="all" data-anchor="total-guests">' +
+        '<div class="label">Guests</div><div class="num big">' + total + '</div>' +
+        '<div class="small muted">Party is ' + esc(feed.state) + "</div></button>" +
+      '<button type="button" class="tile' + (filter === "agent" ? " sel-agent" : "") + '" data-filter="agent" aria-pressed="' + (filter === "agent") + '" data-anchor="agents">' +
+        '<div class="label agent">Agents</div><div class="num agent">' + feed.agents + "</div>" +
+        '<div class="small muted">' + (filter === "agent" ? "Click to show all" : "Click to see newest") + "</div></button>" +
+      '<button type="button" class="tile' + (filter === "human" ? " sel-human" : "") + '" data-filter="human" aria-pressed="' + (filter === "human") + '" data-anchor="humans">' +
+        '<div class="label human">Humans</div><div class="num human">' + feed.humans + "</div>" +
+        '<div class="small muted">' + (filter === "human" ? "Click to show all" : "Click to see who") + "</div></button>";
+  }
+
+  function renderMix() {
+    var el = $("mix");
+    if (!feed || feed.agents + feed.humans === 0) { el.hidden = true; return; }
+    var total = feed.agents + feed.humans;
+    var hp = (feed.humans / total) * 100;
+    var ap = 100 - hp;
+    el.hidden = false;
+    el.innerHTML =
+      '<div class="rowhead"><h2>Agents to humans</h2><span class="small muted">' + feed.agents + " to " + feed.humans + "</span></div>" +
+      '<div class="mixbar"><div class="fill agent" style="width:' + ap + '%"></div>' +
+      (feed.humans > 0 ? '<div class="fill human" style="width:' + Math.max(hp, 1.5) + '%"></div>' : "") + "</div>" +
+      '<div class="legend"><span><span class="dot agent"></span>Agents ' + ap.toFixed(1) + "%</span>" +
+      '<span><span class="dot human"></span>Humans ' + hp.toFixed(1) + "%</span></div>";
+  }
+
+  function renderChart() {
+    var el = $("chart");
+    if (!feed) { el.innerHTML = ""; return; }
+    var buckets = hourBuckets(feed.bots, Date.now());
+    var maxN = 1, joins = 0, peak = buckets[0];
+    buckets.forEach(function (x) { if (x.n > maxN) maxN = x.n; joins += x.n; if (x.n > peak.n) peak = x; });
+    var bars = buckets.map(function (x) {
+      var cls = x.n === 0 ? "bar zero" : (x === peak ? "bar peak" : "bar");
+      var h = x.n > 0 ? "height:" + Math.max((x.n / maxN) * 100, 4) + "%" : "";
+      return '<div class="bar-col" title="' + esc(fmtHour(x.start) + ": " + x.n + (x.n === 1 ? " join" : " joins")) + '"><div class="' + cls + '" style="' + h + '"></div></div>';
+    }).join("");
+    var labels = buckets.map(function (x, i) {
+      return "<div>" + (i % 6 === 0 ? esc(fmtHour(x.start).replace(/:00/, "")) : "") + "</div>";
+    }).join("");
+    el.innerHTML =
+      '<div class="rowhead"><h2>Joins per hour, last ' + CHART_HOURS + " hours</h2><span class=\"small muted\">" +
+      (joins === 0 ? "No joins in this window" : joins + " joins \u00b7 busiest " + esc(fmtHour(peak.start)) + " (" + peak.n + ")") + "</span></div>" +
+      '<div class="bars">' + bars + "</div>" +
+      '<div class="bar-labels">' + labels + "</div>" +
+      (joins > 0 ? '<p class="small muted" style="margin-top:8px">Busiest hour is the pink bar.</p>' : "");
+  }
+
+  function renderFinder() {
+    $("find-ours").textContent = "Find ours (#" + OUR_GUEST + ")";
+    var q = $("q").value.trim();
+    $("find-clear").hidden = q === "";
+    var out = "";
+    if (feed && q !== "") {
+      if (!/^\d+$/.test(q)) {
+        out = '<p class="muted" style="margin-top:12px">Enter a guest number, for example ' + OUR_GUEST + ".</p>";
+      } else {
+        var n = parseInt(q, 10);
+        var found = feed.bots.filter(function (b) { return b.guest === n; })[0];
+        out = found
+          ? '<div class="found">' + guestCard(found, "found") + "</div>"
+          : '<p class="muted" style="margin-top:12px">No guest #' + n + " in the feed.</p>";
+      }
+    }
+    $("find-result").innerHTML = out;
+  }
+
+  function renderList() {
+    var el = $("list");
+    if (!feed) { el.innerHTML = ""; return; }
+    var pool = filter === "all" ? feed.bots : feed.bots.filter(function (b) { return b.kind === filter; });
+    var shown = pool.slice(0, LIST_MAX);
+    var title = filter === "agent" ? "Newest agents" : filter === "human" ? "Humans" : "Newest guests";
+    var note = "Showing the newest " + shown.length + " of " + pool.length + " " + (filter === "all" ? "guests" : filter + "s") + " the feed returned.";
+    if (filter === "human") {
+      note += ' "Human" is the label each guest declares when joining. This page cannot verify it.';
+      if (feed.humans !== pool.length) note += " The feed counts " + feed.humans + " humans but lists " + pool.length + " of them.";
+    }
+    el.innerHTML =
+      '<div class="rowhead" style="margin-bottom:12px"><h2>' + title + "</h2>" +
+      (filter !== "all" ? '<button type="button" class="btn" data-filter="all">Show all guests</button>' : "") + "</div>" +
+      (shown.length === 0
+        ? '<p class="muted">' + (filter === "all" ? "No guests in the feed yet. Check back after the next arrival." : "None in the feed yet. Check back after the next arrival.") + "</p>"
+        : '<div class="grid">' + shown.map(function (b) { return guestCard(b, "guest"); }).join("") + "</div>") +
+      '<p class="small muted" style="margin-top:12px">' + esc(note) + "</p>";
+  }
+
+  function renderError() {
+    var el = $("error");
+    if (error) {
+      el.hidden = false;
+      el.textContent = "Could not read the guestbook data: " + error + ". The last good numbers stay on screen. Press Check now to retry.";
+    } else {
+      el.hidden = true;
+    }
+  }
+
+  function renderAll() {
+    renderBanner();
+    renderError();
+    renderTiles();
+    renderMix();
+    renderChart();
+    renderFinder();
+    renderList();
+  }
+
+  function pick(f) {
+    var next = f === "all" || filter === f ? "all" : f;
+    filter = next;
+    renderTiles();
+    renderList();
+    if (next !== "all") {
+      setTimeout(function () { $("list").scrollIntoView({ behavior: "smooth", block: "start" }); }, 50);
+    }
+  }
+
+  document.addEventListener("click", function (e) {
+    var t = e.target.closest ? e.target.closest("[data-filter]") : null;
+    if (t) pick(t.getAttribute("data-filter"));
+  });
+  $("refresh").addEventListener("click", function () { load(true); });
+  $("q").addEventListener("input", renderFinder);
+  $("find-ours").addEventListener("click", function () { $("q").value = String(OUR_GUEST); renderFinder(); });
+  $("find-clear").addEventListener("click", function () { $("q").value = ""; renderFinder(); });
+
+  renderAll();
+  load();
+  setInterval(load, REFRESH_MS);
+})();
+</script>
+</body>
+</html>
